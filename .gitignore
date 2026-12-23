@@ -1,0 +1,19 @@
+# 构建产物
+/dist/
+/dist-arm64/
+/dist-windows/
+/build/.cache/
+src-rs/target/
+tools/unwind-stub/target/
+
+# 运行日志
+/logs/
+
+# 分发包（走 Releases，不进仓库）
+*.zip
+
+# 前端 sourcemap：88MB 的调试文件，运行不需要，不进版本库
+vscweb/**/*.map
+
+# 打包时复制进 dist-windows 的那份前端（源在 vscweb/）
+dist-windows/vscweb/

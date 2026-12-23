@@ -1,0 +1,13 @@
+# RustCode-Server :: Windows 交叉链接辅助库
+# 作用：x86_64-pc-windows-gnullvm 目标在 Linux 上交叉链接时，rustc 会要 libunwind.a 和
+# libgcc 的 SEH personality 符号（_GCC_specific_handler）。本项目 panic=abort，
+# 从不真正展开栈，因此用本 crate 生成一个只含符号桩的 libunwind.a 供链接器使用。
+# 仅在 build/build-windows.sh 里被调用，不参与主程序运行时。
+[package]
+name = "unwind_stub"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]

@@ -1,0 +1,44 @@
+{
+  "rust": {
+    "host": "0.0.0.0",
+    "port": 8765
+  },
+  "go": {
+    "host": "127.0.0.1",
+    "port": 8766
+  },
+  "network": {
+    "mode": "lan"
+  },
+  "static": "vscweb",
+  "terminal": {
+    "linux_shell": "",
+    "mac_shell": "",
+    "windows_shell": "C:\\Windows\\System32\\cmd.exe",
+    "args": [],
+    "cwd": "",
+    "env": {
+      "TERM": "xterm-256color"
+    },
+    "max_sessions": 32,
+    "buffer_size": 32768,
+    "kill_grace_ms": 2000,
+    "shell_candidates": [
+      "C:\\Windows\\System32\\cmd.exe",
+      "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "C:\\Program Files\\PowerShell\\7\\pwsh.exe"
+    ]
+  },
+  "backend": {
+    "binary": "bin/rustcode-server.exe",
+    "args": []
+  },
+  "log": {
+    "dir": "logs"
+  },
+  "security": {
+    "token": true,
+    "fixed_token": "",
+    "allow_insecure_lan": false
+  }
+}

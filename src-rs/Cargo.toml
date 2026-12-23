@@ -1,0 +1,18 @@
+[package]
+name = "rustcode-server"
+version = "0.1.0"
+edition = "2021"
+description = "RustCode-Server 静态资源服务与 /ws/pty 转发"
+license = "MIT"
+
+[[bin]]
+name = "rustcode-server"
+path = "src/main.rs"
+
+# 本阶段不引入任何第三方 crate：HTTP、WebSocket、SHA1、Base64 全部在本仓库内实现，
+# 因此离线也能编译，不依赖 cargo registry。
+[dependencies]
+
+[profile.release]
+opt-level = 2
+panic = "unwind"

@@ -1,0 +1,45 @@
+{
+  "rust": {
+    "host": "0.0.0.0",
+    "port": 8765
+  },
+  "go": {
+    "host": "127.0.0.1",
+    "port": 8766
+  },
+  "network": {
+    "mode": "lan"
+  },
+  "static": "vscweb",
+  "terminal": {
+    "linux_shell": "/bin/bash",
+    "mac_shell": "/bin/zsh",
+    "args": [],
+    "cwd": "",
+    "env": {
+      "TERM": "xterm-256color",
+      "LANG": "C.UTF-8"
+    },
+    "max_sessions": 32,
+    "buffer_size": 32768,
+    "kill_grace_ms": 2000,
+    "shell_candidates": [
+      "/data/data/com.termux/files/usr/bin/bash",
+      "/data/data/com.termux/files/usr/bin/sh",
+      "/system/bin/sh",
+      "/bin/sh"
+    ]
+  },
+  "backend": {
+    "binary": "dist/rustcode-server",
+    "args": []
+  },
+  "log": {
+    "dir": "logs"
+  },
+  "security": {
+    "token": true,
+    "fixed_token": "",
+    "allow_insecure_lan": false
+  }
+}
