@@ -1,0 +1,17 @@
+# GitHub 语言统计（仓库首页 Languages 条）规则
+# vscweb/ 是 Microsoft VS Code 的 Web 构建产物，属于第三方代码，
+# 不计入本仓库的语言占比，否则会被误认为这是一个 JS/Node 项目。
+vscweb/**            linguist-vendored linguist-generated
+vscweb/**/*.js       linguist-vendored linguist-generated -linguist-detectable
+vscweb/**/*.json     linguist-vendored linguist-generated -linguist-detectable
+vscweb/**/*.html     linguist-vendored linguist-generated -linguist-detectable
+vscweb/**/*.css      linguist-vendored linguist-generated -linguist-detectable
+
+# 项目本体：只需要这两门语言
+*.go                 linguist-detectable
+*.rs                 linguist-detectable
+Cargo.toml           linguist-detectable
+go.mod               linguist-detectable
+
+# 文档不算语言
+*.md                 linguist-documentation
