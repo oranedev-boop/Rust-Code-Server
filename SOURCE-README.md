@@ -1,15 +1,19 @@
 # RustCode-Server 源码包说明
 
-这个 zip 是**源码**，不含 `vscweb/` 主体（那是 185MB 的 VS Code Web 构建产物）。
+这是**源码**。`vscweb/`（VS Code Web 构建产物）已经整份放进仓库，克隆下来就能直接跑。
 
-## 缺的那块怎么补
+## 关于 vscweb/
+
+不需要再去任何地方拉前端：
 
 ```bash
-git clone https://github.com/oranedev-boop/code-web-server
+git clone https://github.com/oranedev-boop/Rust-Code-Server
+cd Rust-Code-Server
+ls vscweb/index.html      # 在，就是完整前端
 ```
 
-把克隆出来的 `vscweb/` 整个目录放到本项目根目录（与 `src-go/`、`src-rs/` 同级），
-然后把本包里 `vscweb/` 下的文件覆盖过去——这一步是为了拿到本项目的品牌图标和补丁记录。
+只有一种情况需要补：你手上是“轻量源码包”（不含 vscweb），那就再克隆一次本仓库，
+把 `vscweb/` 复制过去。
 
 ## 目录
 
