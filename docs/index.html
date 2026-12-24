@@ -1,1 +1,532 @@
 
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RustCode-Server — HisterNab</title>
+<meta name="description" content="RustCode-Server，HisterNab 出品的云端代码工作台。">
+<style>
+  :root{
+    --bg:#07080a;
+    --bg-soft:#0b0d11;
+    --line:rgba(255,255,255,.08);
+    --line-2:rgba(255,255,255,.14);
+    --text:#f4f6f8;
+    --muted:#93a0af;
+    --muted-2:#64707e;
+    --cyan:#46d6e3;
+    --cyan-soft:rgba(70,214,227,.12);
+    --orange:#f08a3c;
+    --max:1280px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  body::before{
+    content:"";
+    position:fixed;inset:0;
+    pointer-events:none;z-index:100;
+    opacity:.028;
+    background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .wrap{width:min(var(--max),calc(100% - 56px));margin:0 auto;position:relative;z-index:2}
+
+  .sky{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+  .sky .orb{position:absolute;border-radius:50%;filter:blur(110px)}
+  .sky .o1{width:720px;height:720px;left:-260px;top:-280px;background:rgba(70,214,227,.10)}
+  .sky .o2{width:620px;height:620px;right:-220px;top:80px;background:rgba(240,138,60,.07)}
+  .sky .grid{
+    position:absolute;inset:0;
+    background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);
+    background-size:72px 72px;
+    mask-image:linear-gradient(to bottom,#000 0%,transparent 72%);
+  }
+
+  header{
+    position:fixed;top:0;left:0;right:0;z-index:60;
+    transition:background .35s,border-color .35s;
+    border-bottom:1px solid transparent;
+  }
+  header.on{
+    background:rgba(7,8,10,.72);
+    backdrop-filter:blur(20px);
+    border-bottom-color:var(--line);
+  }
+  .nav{height:82px;display:flex;align-items:center;justify-content:space-between}
+  .brand{display:flex;align-items:center;gap:13px;font-size:19px;font-weight:700;letter-spacing:.2px;cursor:pointer}
+  .brand svg{width:40px;height:40px}
+  .nav-list{display:flex;align-items:center;gap:36px;font-size:15px;color:var(--muted)}
+  .nav-list button{
+    background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:6px 0;
+  }
+  .nav-list button:hover{color:var(--text)}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;
+    height:46px;padding:0 24px;border-radius:999px;
+    font-size:15px;font-weight:600;white-space:nowrap;cursor:pointer;
+    transition:transform .2s,box-shadow .25s,background .25s,border-color .25s;
+    border:1px solid transparent;
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .btn-light{background:#eef6f8;color:#071014;box-shadow:0 12px 34px rgba(70,214,227,.16)}
+  .btn-light:hover{box-shadow:0 16px 42px rgba(70,214,227,.26)}
+  .btn-line{border-color:var(--line-2);background:rgba(255,255,255,.03);color:var(--text)}
+  .btn-line:hover{border-color:rgba(70,214,227,.45);background:var(--cyan-soft)}
+
+  .hero{padding:190px 0 120px;position:relative}
+  .hero-grid{display:grid;grid-template-columns:1.04fr .96fr;gap:72px;align-items:center}
+  .kicker{
+    display:inline-flex;align-items:center;gap:9px;
+    font-size:12px;letter-spacing:2.4px;color:var(--cyan);
+    margin-bottom:28px;font-weight:600;
+  }
+  .kicker::before{content:"";width:26px;height:1px;background:var(--cyan)}
+  h1{
+    font-size:clamp(44px,6vw,76px);
+    line-height:1.06;
+    letter-spacing:-2.4px;
+    font-weight:800;
+    margin-bottom:26px;
+  }
+  h1 .grad{
+    background:linear-gradient(100deg,#8fe9f1 0%,#46d6e3 42%,#f08a3c 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .hero p{
+    max-width:570px;
+    color:var(--muted);
+    font-size:18px;line-height:1.9;
+    margin-bottom:40px;
+  }
+  .hero-actions{display:flex;flex-wrap:wrap;gap:14px}
+  .hero-stats{
+    display:flex;gap:44px;margin-top:52px;padding-top:30px;
+    border-top:1px solid var(--line);
+  }
+  .hero-stats .v{font-size:26px;font-weight:750;margin-bottom:5px}
+  .hero-stats .l{font-size:13px;color:var(--muted-2)}
+
+  .screen{
+    position:relative;
+    border:1px solid var(--line);
+    border-radius:26px;
+    background:linear-gradient(180deg,#11151c,#0a0d12);
+    box-shadow:0 50px 120px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);
+    overflow:hidden;
+    transform:perspective(1400px) rotateY(-4deg) rotateX(1deg);
+    transition:transform .6s ease;
+  }
+  .screen:hover{transform:perspective(1400px) rotateY(-1deg) rotateX(0)}
+  .screen-top{
+    height:54px;display:flex;align-items:center;gap:12px;
+    padding:0 20px;border-bottom:1px solid var(--line);
+    background:rgba(255,255,255,.025);
+  }
+  .screen-top .dots{display:flex;gap:7px}
+  .screen-top .dots i{width:10px;height:10px;border-radius:50%;background:#2a323d}
+  .screen-top .tabs{display:flex;gap:4px;margin-left:10px}
+  .screen-top .tabs span{
+    font-size:12px;color:var(--muted);
+    padding:6px 12px;border-radius:8px;background:rgba(255,255,255,.035);
+  }
+  .screen-top .tabs span.on{color:var(--text);background:rgba(70,214,227,.1)}
+  .screen-main{display:grid;grid-template-columns:168px 1fr;min-height:380px}
+  .side{border-right:1px solid var(--line);padding:20px 14px;background:rgba(255,255,255,.015)}
+  .side .title{font-size:10px;letter-spacing:1.6px;color:var(--muted-2);margin:2px 8px 14px}
+  .file{
+    height:32px;display:flex;align-items:center;gap:10px;
+    padding:0 10px;border-radius:8px;font-size:13px;color:var(--muted);margin-bottom:4px;
+  }
+  .file i{width:8px;height:8px;border-radius:2px;background:#39424e}
+  .file.active{color:var(--text);background:rgba(70,214,227,.09)}
+  .file.active i{background:var(--cyan)}
+  .editor{padding:24px 26px;position:relative}
+  .editor-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+  .editor-head .name{font-size:13px;color:var(--muted)}
+  .editor-head .state{font-size:12px;color:var(--cyan);display:flex;align-items:center;gap:8px}
+  .editor-head .state::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+  .row{display:flex;align-items:center;gap:18px;height:28px}
+  .row .no{width:20px;text-align:right;font-size:12px;color:#485361;font-family:Consolas,monospace}
+  .row .bar{height:9px;border-radius:5px;background:rgba(255,255,255,.075)}
+  .row .bar.c{background:rgba(70,214,227,.32)}
+  .row .bar.o{background:rgba(240,138,60,.30)}
+  .w92{width:92%}.w78{width:78%}.w64{width:64%}.w52{width:52%}.w38{width:38%}
+  .screen-glow{
+    position:absolute;right:-140px;bottom:-140px;width:360px;height:360px;border-radius:50%;
+    background:radial-gradient(circle,rgba(70,214,227,.13),transparent 70%);
+  }
+
+  section{padding:112px 0;position:relative}
+  .head{max-width:760px;margin:0 auto 64px;text-align:center}
+  .head .kicker{justify-content:center}
+  .head .kicker::after{content:"";width:26px;height:1px;background:var(--cyan)}
+  .head h2{font-size:clamp(32px,4.2vw,50px);letter-spacing:-1.4px;font-weight:780;margin-bottom:18px}
+  .head p{color:var(--muted);font-size:17px;line-height:1.9}
+
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+  .card{
+    padding:36px 32px;border:1px solid var(--line);border-radius:24px;
+    background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
+    transition:transform .35s,border-color .35s,background .35s;
+  }
+  .card:hover{
+    transform:translateY(-5px);
+    border-color:rgba(70,214,227,.3);
+    background:linear-gradient(180deg,rgba(70,214,227,.06),rgba(255,255,255,.012));
+  }
+  .card .idx{font-family:Consolas,monospace;font-size:13px;color:var(--muted-2);display:block;margin-bottom:28px}
+  .card h3{font-size:21px;margin-bottom:12px;font-weight:700}
+  .card p{color:var(--muted);font-size:15px;line-height:1.85}
+
+  .perf{
+    border-top:1px solid var(--line);
+    border-bottom:1px solid var(--line);
+    background:
+      radial-gradient(circle at 50% 0,rgba(70,214,227,.07),transparent 55%),
+      var(--bg-soft);
+  }
+  .perf-box{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:26px;overflow:hidden}
+  .perf-cell{padding:52px 36px;text-align:center;background:rgba(255,255,255,.018)}
+  .perf-cell + .perf-cell{border-left:1px solid var(--line)}
+  .perf-cell .num{
+    font-size:clamp(44px,5.4vw,66px);font-weight:800;letter-spacing:-1.8px;
+    background:linear-gradient(180deg,#fff,#9fb0c0);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    margin-bottom:12px;
+  }
+  .perf-cell .txt{color:var(--muted);font-size:15px;line-height:1.7}
+  .perf-tip{text-align:center;margin-top:28px;color:var(--muted-2);font-size:13px}
+
+  .scenes{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .scene{
+    min-height:280px;padding:38px;border:1px solid var(--line);border-radius:26px;
+    background:
+      radial-gradient(circle at 88% 12%,rgba(70,214,227,.09),transparent 46%),
+      linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.012));
+  }
+  .scene .line{width:58px;height:2px;background:linear-gradient(90deg,var(--cyan),var(--orange));margin-bottom:26px}
+  .scene h3{font-size:23px;margin-bottom:14px}
+  .scene p{color:var(--muted);line-height:1.9;max-width:480px}
+
+  .download{
+    text-align:center;padding:84px 48px;border-radius:30px;border:1px solid var(--line);
+    background:
+      radial-gradient(circle at 50% 0,rgba(70,214,227,.11),transparent 52%),
+      linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
+  }
+  .download svg{width:64px;height:64px;margin-bottom:26px}
+  .download h2{font-size:clamp(32px,4vw,48px);letter-spacing:-1.4px;margin-bottom:16px}
+  .download p{color:var(--muted);max-width:580px;margin:0 auto 36px;line-height:1.85}
+  .download-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:16px}
+
+  footer{border-top:1px solid var(--line);padding:42px 0;color:var(--muted-2);font-size:14px}
+  .foot{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+  .foot .org{display:flex;align-items:center;gap:10px}
+  .foot .org svg{width:26px;height:26px;opacity:.8}
+
+  .reveal{opacity:0;transform:translateY(24px);transition:opacity .9s ease,transform .9s ease}
+  .reveal.in{opacity:1;transform:none}
+
+  @media(max-width:1000px){
+    .hero-grid{grid-template-columns:1fr;gap:56px}
+    .screen{transform:none}
+    .cards,.perf-box{grid-template-columns:1fr}
+    .perf-cell + .perf-cell{border-left:0;border-top:1px solid var(--line)}
+    .scenes{grid-template-columns:1fr}
+    .nav-list{display:none}
+    .hero{padding-top:150px}
+    .wrap{width:min(100% - 36px,var(--max))}
+  }
+</style>
+</head>
+<body>
+
+<div class="sky">
+  <div class="orb o1"></div>
+  <div class="orb o2"></div>
+  <div class="grid"></div>
+</div>
+
+<header id="header">
+  <div class="wrap nav">
+    <div class="brand" id="brandHome">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <rect x="6" y="10" width="88" height="80" rx="14" fill="#1b2530" stroke="#2c3a47" stroke-width="3"/>
+        <circle cx="20" cy="24" r="5" fill="#22d3ee"/>
+        <circle cx="34" cy="24" r="5" fill="#0e7490"/>
+        <circle cx="48" cy="24" r="5" fill="#f97316"/>
+        <rect x="18" y="38" width="46" height="5" rx="2.5" fill="#334155"/>
+        <rect x="18" y="48" width="34" height="5" rx="2.5" fill="#334155"/>
+        <rect x="18" y="58" width="40" height="5" rx="2.5" fill="#334155"/>
+        <path d="M38 42 L27 54 L38 66" fill="none" stroke="#22d3ee" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M62 42 L73 54 L62 66" fill="none" stroke="#22d3ee" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="14" y="72" width="72" height="4" rx="2" fill="#f97316"/>
+        <path d="M22 82 L28 88 L22 94" fill="none" stroke="#f97316" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      RustCode-Server
+    </div>
+    <nav class="nav-list">
+      <button type="button" data-scroll="features">产品能力</button>
+      <button type="button" data-scroll="performance">性能</button>
+      <button type="button" data-scroll="scenes">使用场景</button>
+      <button type="button" data-link="repo">项目仓库</button>
+    </nav>
+    <button type="button" class="btn btn-light" data-link="download">立即下载</button>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="kicker">CLOUD CODE WORKSPACE</div>
+        <h1>把开发环境<br><span class="grad">带进浏览器</span></h1>
+        <p>
+          RustCode-Server 是 HisterNab 打造的云端代码工作台。打开浏览器，就能回到你的项目，
+          继续编辑、整理文件、跟进进度，让工作区始终保持在顺手的状态。
+        </p>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-light" data-link="download">获取 RustCode-Server</button>
+          <button type="button" class="btn btn-line" data-link="repo">查看项目仓库</button>
+        </div>
+        <div class="hero-stats">
+          <div>
+            <div class="v">3×+</div>
+            <div class="l">相比原版 Code-Server，速度提升三倍不止</div>
+          </div>
+          <div>
+            <div class="v">10~20ms</div>
+            <div class="l">命令执行响应</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="screen" aria-label="RustCode-Server 工作区界面">
+        <div class="screen-top">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <div class="tabs">
+            <span class="on">工作区</span>
+            <span>资源管理</span>
+          </div>
+        </div>
+        <div class="screen-main">
+          <aside class="side">
+            <div class="title">EXPLORER</div>
+            <div class="file active"><i></i>项目根目录</div>
+            <div class="file"><i></i>src</div>
+            <div class="file"><i></i>assets</div>
+            <div class="file"><i></i>配置</div>
+            <div class="file"><i></i>README</div>
+          </aside>
+          <div class="editor">
+            <div class="editor-head">
+              <span class="name">工作区 / 主文件</span>
+              <span class="state">已连接</span>
+            </div>
+            <div class="row"><span class="no">1</span><span class="bar c w52"></span></div>
+            <div class="row"><span class="no">2</span><span class="bar w78"></span></div>
+            <div class="row"><span class="no">3</span><span class="bar w64"></span></div>
+            <div class="row"><span class="no">4</span><span class="bar o w38"></span></div>
+            <div class="row"><span class="no">5</span><span class="bar w92"></span></div>
+            <div class="row"><span class="no">6</span><span class="bar w64"></span></div>
+            <div class="row"><span class="no">7</span><span class="bar w52"></span></div>
+            <div class="screen-glow"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="head reveal">
+        <div class="kicker">CAPABILITIES</div>
+        <h2>为持续开发而设计</h2>
+        <p>不堆砌概念，只把每天都会用到的编辑、文件管理和工作区状态做得稳定、清楚、顺手。</p>
+      </div>
+      <div class="cards">
+        <article class="card reveal">
+          <span class="idx">01 / WORKSPACE</span>
+          <h3>集中工作区</h3>
+          <p>目录结构、当前文件和工作状态集中呈现，打开页面就能迅速进入项目上下文。</p>
+        </article>
+        <article class="card reveal">
+          <span class="idx">02 / SPEED</span>
+          <h3>快速响应</h3>
+          <p>命令执行响应达到 10~20ms，界面反馈及时，连续操作时保持自然的跟手感受。</p>
+        </article>
+        <article class="card reveal">
+          <span class="idx">03 / CLOUD</span>
+          <h3>云端访问</h3>
+          <p>部署在云开发环境中，通过浏览器即可访问，让个人项目和远程维护更加方便。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="perf" id="performance">
+    <div class="wrap">
+      <div class="head reveal">
+        <div class="kicker">PERFORMANCE</div>
+        <h2>速度，是日常体验的一部分</h2>
+        <p>在云开发场景下，RustCode-Server 相比原版 Code-Server 提供了更突出的性能表现。</p>
+      </div>
+      <div class="perf-box reveal">
+        <div class="perf-cell">
+          <div class="num">3×+</div>
+          <div class="txt">相比原版 Code-Server，速度提升三倍不止</div>
+        </div>
+        <div class="perf-cell">
+          <div class="num">10~20ms</div>
+          <div class="txt">命令执行响应，原版通常为几百毫秒</div>
+        </div>
+        <div class="perf-cell">
+          <div class="num">WEB</div>
+          <div class="txt">无需固定设备，浏览器打开即可继续工作</div>
+        </div>
+      </div>
+      <div class="perf-tip">以上数据来自项目宣传口径，实际表现以具体网络与运行环境为准。</div>
+    </div>
+  </section>
+
+  <section id="scenes">
+    <div class="wrap">
+      <div class="head reveal">
+        <div class="kicker">SCENARIOS</div>
+        <h2>适合这些时刻</h2>
+      </div>
+      <div class="scenes">
+        <article class="scene reveal">
+          <div class="line"></div>
+          <h3>云主机上的个人项目</h3>
+          <p>把项目放在云开发环境中，需要调整代码、查看文件或跟进状态时，直接通过浏览器进入工作区。</p>
+        </article>
+        <article class="scene reveal">
+          <div class="line"></div>
+          <h3>学习、练习与小作品</h3>
+          <p>为课程作业、实验代码和个人小作品保留一个统一入口，让资料、代码和进度都集中在同一处。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="wrap">
+      <div class="download reveal">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <rect x="6" y="10" width="88" height="80" rx="14" fill="#1b2530" stroke="#2c3a47" stroke-width="3"/>
+          <circle cx="20" cy="24" r="5" fill="#22d3ee"/>
+          <circle cx="34" cy="24" r="5" fill="#0e7490"/>
+          <circle cx="48" cy="24" r="5" fill="#f97316"/>
+          <rect x="18" y="38" width="46" height="5" rx="2.5" fill="#334155"/>
+          <rect x="18" y="48" width="34" height="5" rx="2.5" fill="#334155"/>
+          <rect x="18" y="58" width="40" height="5" rx="2.5" fill="#334155"/>
+          <path d="M38 42 L27 54 L38 66" fill="none" stroke="#22d3ee" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M62 42 L73 54 L62 66" fill="none" stroke="#22d3ee" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="14" y="72" width="72" height="4" rx="2" fill="#f97316"/>
+          <path d="M22 82 L28 88 L22 94" fill="none" stroke="#f97316" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h2>开始使用 RustCode-Server</h2>
+        <p>选择对应平台下载 v0.10，解压后即可在云开发环境中启动。</p>
+        <div class="download-actions">
+          <button type="button" class="btn btn-light" data-download="arm64">Linux ARM64 下载</button>
+          <button type="button" class="btn btn-line" data-download="windows">Windows x64 下载</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div class="org">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <rect x="6" y="10" width="88" height="80" rx="14" fill="#1b2530" stroke="#2c3a47" stroke-width="3"/>
+        <circle cx="20" cy="24" r="5" fill="#22d3ee"/>
+        <circle cx="34" cy="24" r="5" fill="#0e7490"/>
+        <circle cx="48" cy="24" r="5" fill="#f97316"/>
+        <rect x="18" y="38" width="46" height="5" rx="2.5" fill="#334155"/>
+        <rect x="18" y="48" width="34" height="5" rx="2.5" fill="#334155"/>
+        <rect x="18" y="58" width="40" height="5" rx="2.5" fill="#334155"/>
+        <path d="M38 42 L27 54 L38 66" fill="none" stroke="#22d3ee" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M62 42 L73 54 L62 66" fill="none" stroke="#22d3ee" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="14" y="72" width="72" height="4" rx="2" fill="#f97316"/>
+        <path d="M22 82 L28 88 L22 94" fill="none" stroke="#f97316" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      HisterNab
+    </div>
+    <div>© 2026 HisterNab / oranedev-boop · RustCode-Server</div>
+  </div>
+</footer>
+
+<script>
+  const LINKS = {
+    repo: 'https://github.com/oranedev-boop/Rust-Code-Server',
+    download: 'https://github.com/oranedev-boop/Rust-Code-Server/releases/tag/v0.10',
+    arm64: 'https://github.com/oranedev-boop/Rust-Code-Server/releases/download/v0.10/RustCode-Server-arm64.zip',
+    windows: 'https://github.com/oranedev-boop/Rust-Code-Server/releases/download/v0.10/RustCode-Server-Windows-x64.zip'
+  };
+
+  function openExternal(url) {
+    if (!url) return;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  function goSection(id) {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  document.querySelectorAll('[data-link]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-link');
+      openExternal(LINKS[key]);
+    });
+  });
+
+  document.querySelectorAll('[data-download]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-download');
+      window.location.href = LINKS[key];
+    });
+  });
+
+  document.querySelectorAll('[data-scroll]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      goSection(btn.getAttribute('data-scroll'));
+    });
+  });
+
+  document.getElementById('brandHome').addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  const header = document.getElementById('header');
+  window.addEventListener('scroll', () => {
+    header.classList.toggle('on', window.scrollY > 24);
+  }, { passive: true });
+
+  const io = new IntersectionObserver((list) => {
+    list.forEach((item) => {
+      if (item.isIntersecting) {
+        item.target.classList.add('in');
+        io.unobserve(item.target);
+      }
+    });
+  }, { threshold: 0.12 });
+
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+</script>
+
+</body>
+</html>
