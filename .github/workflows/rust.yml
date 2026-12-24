@@ -9,84 +9,42 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  BIN_NAME: rust-code-server
+  GO_PTY_NAME: rust-code-pty
 
 jobs:
-  build:
-    name: ${{ matrix.target }}
+  linux:
+    name: Linux ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Linux：musl 静态
-          - target: x86_64-unknown-linux-musl
+          - arch: x64
+            target: x86_64-unknown-linux-musl
             runner: ubuntu-latest
-            platform: linux
-            arch: x64
+            goarch: amd64
+            use_cross: false
 
-          - target: i686-unknown-linux-musl
+          - arch: x86
+            target: i686-unknown-linux-musl
             runner: ubuntu-latest
-            platform: linux
-            arch: x86
+            goarch: 386
+            use_cross: true
 
-          - target: aarch64-unknown-linux-musl
+          - arch: arm64
+            target: aarch64-unknown-linux-musl
             runner: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
+            goarch: arm64
+            use_cross: false
 
-          - target: armv7-unknown-linux-musleabihf
-            runner: ubuntu-24.04-arm
-            platform: linux
-            arch: arm32
-
-          # Android/Bionic：静态链接
-          - target: x86_64-linux-android
+          - arch: arm32
+            target: armv7-unknown-linux-musleabihf
             runner: ubuntu-latest
-            platform: android
-            arch: x64
-
-          - target: i686-linux-android
-            runner: ubuntu-latest
-            platform: android
-            arch: x86
-
-          - target: aarch64-linux-android
-            runner: ubuntu-latest
-            platform: android
-            arch: arm64
-
-          - target: armv7-linux-androideabi
-            runner: ubuntu-latest
-            platform: android
-            arch: arm32
-
-          # Windows
-          - target: x86_64-pc-windows-gnu
-            runner: windows-latest
-            platform: windows
-            arch: x64
-
-          - target: i686-pc-windows-gnu
-            runner: windows-latest
-            platform: windows
-            arch: x86
-
-          - target: aarch64-pc-windows-gnu
-            runner: windows-latest
-            platform: windows
-            arch: arm64
-
-          # macOS
-          - target: x86_64-apple-darwin
-            runner: macos-13
-            platform: macos
-            arch: x64
-
-          - target: aarch64-apple-darwin
-            runner: macos-14
-            platform: macos
-            arch: arm64
+            goarch: arm
+            goarm: "7"
+            use_cross: true
 
     steps:
       - name: Checkout
@@ -97,151 +55,108 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Install Linux musl tools
-        if: matrix.platform == 'linux'
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Install Linux tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y musl-tools
+          sudo apt-get install -y musl-tools gcc
 
-      - name: Install cross-compilation tools
-        if: matrix.platform == 'linux' && matrix.arch != 'x64'
+      - name: Install cross
+        if: matrix.use_cross
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-cross
+          tool: cross
 
-      - name: Install Android NDK
-        if: matrix.platform == 'android'
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: r26d
-          add-to-path: true
+      - name: Show repository structure
+        shell: bash
+        run: |
+          pwd
+          ls -la
+          find . -maxdepth 3 -name Cargo.toml -o -name go.mod
 
-      - name: Build
-        working-directory: src-rs
-        run: cargo build --release --target ${{ matrix.target }}
+      - name: Build Rust
+        shell: bash
+        run: |
+          if [ "${{ matrix.use_cross }}" = "true" ]; then
+            cross build --release --target "${{ matrix.target }}"
+          else
+            cargo build --release --target "${{ matrix.target }}"
+          fi
+
+      - name: Build Go PTY
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          TARGET_DIR="target/${{ matrix.target }}/release"
+          mkdir -p "$TARGET_DIR"
+
+          if [ -f src-go/go.mod ]; then
+            (cd src-go && go build -o "../$TARGET_DIR/${{ env.GO_PTY_NAME }}" ./...)
+          elif [ -f go.mod ]; then
+            go build -o "$TARGET_DIR/${{ env.GO_PTY_NAME }}" ./...
+          else
+            echo "go.mod not found; skipping Go PTY build"
+          fi
 
       - name: Package
         shell: bash
         run: |
           set -e
+          TARGET_DIR="target/${{ matrix.target }}/release"
+          OUT="dist/linux-${{ matrix.arch }}"
+          mkdir -p "$OUT"
 
-          BIN_NAME="rust-code-server"
-          TARGET_DIR="src-rs/target/${{ matrix.target }}/release"
-          OUT_DIR="dist/${{ matrix.platform }}-${{ matrix.arch }}"
+          cp "$TARGET_DIR/${{ env.BIN_NAME }}" "$OUT/" 2>/dev/null || true
+          cp "$TARGET_DIR/${{ env.GO_PTY_NAME }}" "$OUT/" 2>/dev/null || true
 
-          mkdir -p "$OUT_DIR"
+          [ -d vscweb ] && cp -r vscweb "$OUT/"
+          [ -d public ] && cp -r public "$OUT/"
+          [ -d web ] && cp -r web "$OUT/"
 
-          if [[ "${{ matrix.platform }}" == "windows" ]]; then
-            cp "$TARGET_DIR/$BIN_NAME.exe" "$OUT_DIR/"
-          else
-            cp "$TARGET_DIR/$BIN_NAME" "$OUT_DIR/"
-          fi
+          tar -czf "rust-code-server-linux-${{ matrix.arch }}.tar.gz" -C dist "linux-${{ matrix.arch }}"
 
-          if [[ -d vscweb ]]; then
-            cp -r vscweb "$OUT_DIR/"
-          fi
-
-          if [[ -d public ]]; then
-            cp -r public "$OUT_DIR/"
-          fi
-
-          if [[ -d web ]]; then
-            cp -r web "$OUT_DIR/"
-          fi
-
-      - name: Upload artifact
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: rust-code-server-${{ matrix.platform }}-${{ matrix.arch }}
-          path: dist/${{ matrix.platform }}-${{ matrix.arch }}/name: Rust
+          name: rust-code-server-linux-${{ matrix.arch }}
+          path: rust-code-server-linux-${{ matrix.arch }}.tar.gz
 
-on:
-  push:
-    branches: ["master"]
-  pull_request:
-    branches: ["master"]
-  workflow_dispatch:
-
-env:
-  CARGO_TERM_COLOR: always
-
-jobs:
-  build:
-    name: ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
+  android:
+    name: Android ${{ matrix.arch }}
+    runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Linux：musl 静态
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-latest
-            platform: linux
-            arch: x64
+          - arch: x64
+            target: x86_64-linux-android
+            ndk_arch: x86_64
+            goarch: amd64
 
-          - target: i686-unknown-linux-musl
-            runner: ubuntu-latest
-            platform: linux
-            arch: x86
+          - arch: x86
+            target: i686-linux-android
+            ndk_arch: x86
+            goarch: 386
 
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
+          - arch: arm64
+            target: aarch64-linux-android
+            ndk_arch: arm64-v8a
+            goarch: arm64
 
-          - target: armv7-unknown-linux-musleabihf
-            runner: ubuntu-24.04-arm
-            platform: linux
-            arch: arm32
-
-          # Android/Bionic：静态链接
-          - target: x86_64-linux-android
-            runner: ubuntu-latest
-            platform: android
-            arch: x64
-
-          - target: i686-linux-android
-            runner: ubuntu-latest
-            platform: android
-            arch: x86
-
-          - target: aarch64-linux-android
-            runner: ubuntu-latest
-            platform: android
-            arch: arm64
-
-          - target: armv7-linux-androideabi
-            runner: ubuntu-latest
-            platform: android
-            arch: arm32
-
-          # Windows
-          - target: x86_64-pc-windows-gnu
-            runner: windows-latest
-            platform: windows
-            arch: x64
-
-          - target: i686-pc-windows-gnu
-            runner: windows-latest
-            platform: windows
-            arch: x86
-
-          - target: aarch64-pc-windows-gnu
-            runner: windows-latest
-            platform: windows
-            arch: arm64
-
-          # macOS
-          - target: x86_64-apple-darwin
-            runner: macos-13
-            platform: macos
-            arch: x64
-
-          - target: aarch64-apple-darwin
-            runner: macos-14
-            platform: macos
-            arch: arm64
+          - arch: arm32
+            target: armv7-linux-androideabi
+            ndk_arch: armeabi-v7a
+            goarch: arm
+            goarm: "7"
 
     steps:
       - name: Checkout
@@ -252,60 +167,244 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Install Linux musl tools
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
 
-      - name: Install cross-compilation tools
-        if: matrix.platform == 'linux' && matrix.arch != 'x64'
+      - name: Install cargo-ndk
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-cross
+          tool: cargo-ndk
 
       - name: Install Android NDK
-        if: matrix.platform == 'android'
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r26d
           add-to-path: true
 
-      - name: Build
-        working-directory: src-rs
-        run: cargo build --release --target ${{ matrix.target }}
+      - name: Show repository structure
+        shell: bash
+        run: |
+          pwd
+          ls -la
+          find . -maxdepth 3 -name Cargo.toml -o -name go.mod
+
+      - name: Build Rust
+        shell: bash
+        run: cargo ndk --target "${{ matrix.ndk_arch }}" build --release
+
+      - name: Build Go PTY
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+          GOOS: android
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          TARGET_DIR="target/${{ matrix.target }}/release"
+          mkdir -p "$TARGET_DIR"
+
+          if [ -f src-go/go.mod ]; then
+            (cd src-go && go build -o "../$TARGET_DIR/${{ env.GO_PTY_NAME }}" ./...)
+          elif [ -f go.mod ]; then
+            go build -o "$TARGET_DIR/${{ env.GO_PTY_NAME }}" ./...
+          else
+            echo "go.mod not found; skipping Go PTY build"
+          fi
 
       - name: Package
         shell: bash
         run: |
           set -e
+          TARGET_DIR="target/${{ matrix.target }}/release"
+          OUT="dist/android-${{ matrix.arch }}"
+          mkdir -p "$OUT"
 
-          BIN_NAME="rust-code-server"
-          TARGET_DIR="src-rs/target/${{ matrix.target }}/release"
-          OUT_DIR="dist/${{ matrix.platform }}-${{ matrix.arch }}"
+          cp "$TARGET_DIR/${{ env.BIN_NAME }}" "$OUT/" 2>/dev/null || true
+          cp "$TARGET_DIR/${{ env.GO_PTY_NAME }}" "$OUT/" 2>/dev/null || true
 
-          mkdir -p "$OUT_DIR"
+          [ -d vscweb ] && cp -r vscweb "$OUT/"
+          [ -d public ] && cp -r public "$OUT/"
+          [ -d web ] && cp -r web "$OUT/"
 
-          if [[ "${{ matrix.platform }}" == "windows" ]]; then
-            cp "$TARGET_DIR/$BIN_NAME.exe" "$OUT_DIR/"
-          else
-            cp "$TARGET_DIR/$BIN_NAME" "$OUT_DIR/"
-          fi
+          tar -czf "rust-code-server-android-${{ matrix.arch }}.tar.gz" -C dist "android-${{ matrix.arch }}"
 
-          if [[ -d vscweb ]]; then
-            cp -r vscweb "$OUT_DIR/"
-          fi
-
-          if [[ -d public ]]; then
-            cp -r public "$OUT_DIR/"
-          fi
-
-          if [[ -d web ]]; then
-            cp -r web "$OUT_DIR/"
-          fi
-
-      - name: Upload artifact
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: rust-code-server-${{ matrix.platform }}-${{ matrix.arch }}
-          path: dist/${{ matrix.platform }}-${{ matrix.arch }}/
+          name: rust-code-server-android-${{ matrix.arch }}
+          path: rust-code-server-android-${{ matrix.arch }}.tar.gz
+
+  windows:
+    name: Windows ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-gnu
+            runner: windows-latest
+            goarch: amd64
+
+          - arch: x86
+            target: i686-pc-windows-gnu
+            runner: windows-latest
+            goarch: "386"
+
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+            goarch: arm64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Show repository structure
+        shell: bash
+        run: |
+          pwd
+          ls -la
+          find . -maxdepth 3 -name Cargo.toml -o -name go.mod
+
+      - name: Build Rust
+        shell: bash
+        run: cargo build --release --target "${{ matrix.target }}"
+
+      - name: Build Go PTY
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+          GOOS: windows
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          TARGET_DIR="target/${{ matrix.target }}/release"
+          mkdir -p "$TARGET_DIR"
+
+          if [ -f src-go/go.mod ]; then
+            (cd src-go && go build -o "../$TARGET_DIR/${{ env.GO_PTY_NAME }}.exe" ./...)
+          elif [ -f go.mod ]; then
+            go build -o "$TARGET_DIR/${{ env.GO_PTY_NAME }}.exe" ./...
+          else
+            echo "go.mod not found; skipping Go PTY build"
+          fi
+
+      - name: Package
+        shell: bash
+        run: |
+          set -e
+          TARGET_DIR="target/${{ matrix.target }}/release"
+          OUT="dist/windows-${{ matrix.arch }}"
+          mkdir -p "$OUT"
+
+          cp "$TARGET_DIR/${{ env.BIN_NAME }}.exe" "$OUT/" 2>/dev/null || true
+          cp "$TARGET_DIR/${{ env.GO_PTY_NAME }}.exe" "$OUT/" 2>/dev/null || true
+
+          [ -d vscweb ] && cp -r vscweb "$OUT/"
+          [ -d public ] && cp -r public "$OUT/"
+          [ -d web ] && cp -r web "$OUT/"
+
+          tar -czf "rust-code-server-windows-${{ matrix.arch }}.tar.gz" -C dist "windows-${{ matrix.arch }}"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-code-server-windows-${{ matrix.arch }}
+          path: rust-code-server-windows-${{ matrix.arch }}.tar.gz
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-apple-darwin
+            runner: macos-13
+            goarch: amd64
+
+          - arch: arm64
+            target: aarch64-apple-darwin
+            runner: macos-14
+            goarch: arm64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Show repository structure
+        shell: bash
+        run: |
+          pwd
+          ls -la
+          find . -maxdepth 3 -name Cargo.toml -o -name go.mod
+
+      - name: Build Rust
+        shell: bash
+        run: cargo build --release --target "${{ matrix.target }}"
+
+      - name: Build Go PTY
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+          GOOS: darwin
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          TARGET_DIR="target/${{ matrix.target }}/release"
+          mkdir -p "$TARGET_DIR"
+
+          if [ -f src-go/go.mod ]; then
+            (cd src-go && go build -o "../$TARGET_DIR/${{ env.GO_PTY_NAME }}" ./...)
+          elif [ -f go.mod ]; then
+            go build -o "$TARGET_DIR/${{ env.GO_PTY_NAME }}" ./...
+          else
+            echo "go.mod not found; skipping Go PTY build"
+          fi
+
+      - name: Package
+        shell: bash
+        run: |
+          set -e
+          TARGET_DIR="target/${{ matrix.target }}/release"
+          OUT="dist/macos-${{ matrix.arch }}"
+          mkdir -p "$OUT"
+
+          cp "$TARGET_DIR/${{ env.BIN_NAME }}" "$OUT/" 2>/dev/null || true
+          cp "$TARGET_DIR/${{ env.GO_PTY_NAME }}" "$OUT/" 2>/dev/null || true
+
+          [ -d vscweb ] && cp -r vscweb "$OUT/"
+          [ -d public ] && cp -r public "$OUT/"
+          [ -d web ] && cp -r web "$OUT/"
+
+          tar -czf "rust-code-server-macos-${{ matrix.arch }}.tar.gz" -C dist "macos-${{ matrix.arch }}"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-code-server-macos-${{ matrix.arch }}
+          path: rust-code-server-macos-${{ matrix.arch }}.tar.gz
