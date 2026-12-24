@@ -1,0 +1,311 @@
+name: Rust
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+    branches: ["master"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux：musl 静态
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+            platform: linux
+            arch: x64
+
+          - target: i686-unknown-linux-musl
+            runner: ubuntu-latest
+            platform: linux
+            arch: x86
+
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+
+          - target: armv7-unknown-linux-musleabihf
+            runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm32
+
+          # Android/Bionic：静态链接
+          - target: x86_64-linux-android
+            runner: ubuntu-latest
+            platform: android
+            arch: x64
+
+          - target: i686-linux-android
+            runner: ubuntu-latest
+            platform: android
+            arch: x86
+
+          - target: aarch64-linux-android
+            runner: ubuntu-latest
+            platform: android
+            arch: arm64
+
+          - target: armv7-linux-androideabi
+            runner: ubuntu-latest
+            platform: android
+            arch: arm32
+
+          # Windows
+          - target: x86_64-pc-windows-gnu
+            runner: windows-latest
+            platform: windows
+            arch: x64
+
+          - target: i686-pc-windows-gnu
+            runner: windows-latest
+            platform: windows
+            arch: x86
+
+          - target: aarch64-pc-windows-gnu
+            runner: windows-latest
+            platform: windows
+            arch: arm64
+
+          # macOS
+          - target: x86_64-apple-darwin
+            runner: macos-13
+            platform: macos
+            arch: x64
+
+          - target: aarch64-apple-darwin
+            runner: macos-14
+            platform: macos
+            arch: arm64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux musl tools
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Install cross-compilation tools
+        if: matrix.platform == 'linux' && matrix.arch != 'x64'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cross
+
+      - name: Install Android NDK
+        if: matrix.platform == 'android'
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+          add-to-path: true
+
+      - name: Build
+        working-directory: src-rs
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: |
+          set -e
+
+          BIN_NAME="rust-code-server"
+          TARGET_DIR="src-rs/target/${{ matrix.target }}/release"
+          OUT_DIR="dist/${{ matrix.platform }}-${{ matrix.arch }}"
+
+          mkdir -p "$OUT_DIR"
+
+          if [[ "${{ matrix.platform }}" == "windows" ]]; then
+            cp "$TARGET_DIR/$BIN_NAME.exe" "$OUT_DIR/"
+          else
+            cp "$TARGET_DIR/$BIN_NAME" "$OUT_DIR/"
+          fi
+
+          if [[ -d vscweb ]]; then
+            cp -r vscweb "$OUT_DIR/"
+          fi
+
+          if [[ -d public ]]; then
+            cp -r public "$OUT_DIR/"
+          fi
+
+          if [[ -d web ]]; then
+            cp -r web "$OUT_DIR/"
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-code-server-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/${{ matrix.platform }}-${{ matrix.arch }}/name: Rust
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+    branches: ["master"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux：musl 静态
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+            platform: linux
+            arch: x64
+
+          - target: i686-unknown-linux-musl
+            runner: ubuntu-latest
+            platform: linux
+            arch: x86
+
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+
+          - target: armv7-unknown-linux-musleabihf
+            runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm32
+
+          # Android/Bionic：静态链接
+          - target: x86_64-linux-android
+            runner: ubuntu-latest
+            platform: android
+            arch: x64
+
+          - target: i686-linux-android
+            runner: ubuntu-latest
+            platform: android
+            arch: x86
+
+          - target: aarch64-linux-android
+            runner: ubuntu-latest
+            platform: android
+            arch: arm64
+
+          - target: armv7-linux-androideabi
+            runner: ubuntu-latest
+            platform: android
+            arch: arm32
+
+          # Windows
+          - target: x86_64-pc-windows-gnu
+            runner: windows-latest
+            platform: windows
+            arch: x64
+
+          - target: i686-pc-windows-gnu
+            runner: windows-latest
+            platform: windows
+            arch: x86
+
+          - target: aarch64-pc-windows-gnu
+            runner: windows-latest
+            platform: windows
+            arch: arm64
+
+          # macOS
+          - target: x86_64-apple-darwin
+            runner: macos-13
+            platform: macos
+            arch: x64
+
+          - target: aarch64-apple-darwin
+            runner: macos-14
+            platform: macos
+            arch: arm64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux musl tools
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Install cross-compilation tools
+        if: matrix.platform == 'linux' && matrix.arch != 'x64'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cross
+
+      - name: Install Android NDK
+        if: matrix.platform == 'android'
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+          add-to-path: true
+
+      - name: Build
+        working-directory: src-rs
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: |
+          set -e
+
+          BIN_NAME="rust-code-server"
+          TARGET_DIR="src-rs/target/${{ matrix.target }}/release"
+          OUT_DIR="dist/${{ matrix.platform }}-${{ matrix.arch }}"
+
+          mkdir -p "$OUT_DIR"
+
+          if [[ "${{ matrix.platform }}" == "windows" ]]; then
+            cp "$TARGET_DIR/$BIN_NAME.exe" "$OUT_DIR/"
+          else
+            cp "$TARGET_DIR/$BIN_NAME" "$OUT_DIR/"
+          fi
+
+          if [[ -d vscweb ]]; then
+            cp -r vscweb "$OUT_DIR/"
+          fi
+
+          if [[ -d public ]]; then
+            cp -r public "$OUT_DIR/"
+          fi
+
+          if [[ -d web ]]; then
+            cp -r web "$OUT_DIR/"
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-code-server-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/${{ matrix.platform }}-${{ matrix.arch }}/
